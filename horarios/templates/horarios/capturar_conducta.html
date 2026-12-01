@@ -1,0 +1,68 @@
+{% extends 'horarios/base.html' %}
+
+{% block title %}Conducta de {{ alumno.nombre_completo }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2><i class="bi bi-person-check"></i> Conducta</h2>
+        <p class="text-muted mb-0">
+            {{ alumno.apellido_paterno }} {{ alumno.apellido_materno|default:'' }} {{ alumno.nombre }}
+            | Matrícula: {{ alumno.matricula }}
+            | Grupo: {{ alumno.grupo.nombre }}
+        </p>
+        <p class="text-muted mb-0">Ciclo Escolar: {{ anio_escolar.nombre }}</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'horarios:boleta_alumno' alumno.id %}">Volver a la boleta</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="post">
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <div class="mb-3">
+                <label class="form-label" for="id_trimestre">Trimestre</label>
+                <select name="trimestre" id="id_trimestre" class="form-select" required>
+                    {% for t in trimestres %}
+                        <option value="{{ t.id }}" {% if trimestre_sel and t.id == trimestre_sel.id %}selected{% endif %}>{{ t.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Conducta del alumno en este trimestre</label>
+                <select name="conducta" class="form-select" required>
+                    <option value="">Selecciona...</option>
+                    {% for valor, etiqueta in opciones_conducta %}
+                        <option value="{{ valor }}" {% if conducta_obj.conducta == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Solo el coordinador y el auxiliar pueden capturar o cambiar este valor.</div>
+            </div>
+            {% if conducta_obj.conducta %}
+                <p class="text-muted">Conducta actual: <strong>{{ conducta_obj.get_conducta_display }}</strong></p>
+            {% else %}
+                <p class="text-muted">Aún no tiene conducta registrada para este trimestre.</p>
+            {% endif %}
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-save"></i> Guardar conducta
+            </button>
+            <a class="btn btn-outline-secondary" href="{% url 'horarios:boleta_alumno' alumno.id %}">Cancelar</a>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var sel = document.getElementById('id_trimestre');
+    if (!sel) return;
+    sel.addEventListener('change', function() {
+        var url = new URL(window.location.href);
+        url.searchParams.set('trimestre', sel.value);
+        window.location.href = url.toString();
+    });
+})();
+</script>
+{% endblock %}

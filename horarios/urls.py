@@ -43,6 +43,7 @@ urlpatterns = [
 
     path('alumnos/<int:alumno_id>/boleta/', views.boleta_alumno, name='boleta_alumno'),
     path('alumnos/<int:alumno_id>/boleta/pdf/', views.pdf_boleta_alumno, name='pdf_boleta_alumno'),
+    path('alumnos/<int:alumno_id>/conducta/', views.capturar_conducta, name='capturar_conducta'),
     path('grupos/<int:grupo_id>/alumnos/', views.lista_alumnos_grupo, name='lista_alumnos_grupo'),
     path('api/materias-por-grupo/', views.materias_por_grupo, name='materias_por_grupo'),
     path('grupos/<int:grupo_id>/calificaciones/', views.calificaciones_grupo, name='calificaciones_grupo'),

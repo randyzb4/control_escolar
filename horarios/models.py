@@ -572,6 +572,43 @@ class Calificacion(models.Model):
             return 'warning'
         return 'danger'
 
+class ConductaAlumno(models.Model):
+    """
+    Conducta de un alumno para un trimestre (Periodo tipo trimestre).
+    Solo coordinador y auxiliar la capturan (ver capturar_conducta en views.py).
+    Valores: Mala, Regular, Buena.
+    """
+    CONDUCTAS = [
+        ('mala', 'Mala'),
+        ('regular', 'Regular'),
+        ('buena', 'Buena'),
+    ]
+    alumno = models.ForeignKey(
+        Alumno, on_delete=models.CASCADE, related_name='conductas'
+    )
+    trimestre = models.ForeignKey(
+        Periodo, on_delete=models.CASCADE, related_name='conductas',
+        help_text='Trimestre (Periodo de tipo trimestre) al que corresponde esta conducta'
+    )
+    conducta = models.CharField(
+        max_length=20, choices=CONDUCTAS, blank=True, null=True,
+        help_text='Conducta del alumno en este trimestre'
+    )
+    capturada_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='conductas_capturadas'
+    )
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('alumno', 'trimestre')
+        verbose_name = 'Conducta de alumno'
+        verbose_name_plural = 'Conductas de alumnos'
+
+    def __str__(self):
+        return f"{self.alumno} - {self.trimestre}: {self.get_conducta_display() if self.conducta else 'Sin registrar'}"
+
+
 class Asistencia(models.Model):
     """
     Registro de asistencia de un alumno en una clase (grupo_materia) en una fecha.

@@ -72,7 +72,7 @@
 
     <div class="info-alumno">
         <p><strong>Alumno:</strong> {{ alumno.apellido_paterno }} {{ alumno.apellido_materno|default:'' }} {{ alumno.nombre }}</p>
-        <p><strong>Matrícula:</strong> {{ alumno.matricula }} | <strong>Grupo:</strong> {{ alumno.grupo.nombre }} | <strong>Año:</strong> {{ anio_escolar.nombre }}</p>
+        <p><strong>Matrícula:</strong> {{ alumno.matricula }} | <strong>Grupo:</strong> {{ alumno.grupo.nombre }} | <strong>Ciclo Escolar:</strong> {{ anio_escolar.nombre }}</p>
     </div>
 
     {% if tipo_sel == 'periodo' and columnas %}
@@ -159,6 +159,19 @@
             </tfoot>
         </table>
     {% endif %}
+
+    <div style="margin-top: 12px; padding: 6px; background-color: #ecf0f1;">
+        {% if tipo_sel == 'final' %}
+        <p style="margin: 2px 0; font-size: 9pt;"><strong>Conducta por trimestre:</strong></p>
+        {% for item in conductas_lista %}
+        <p style="margin: 2px 0; font-size: 9pt;">{{ item.trimestre.nombre }}: {% if item.conducta and item.conducta.conducta %}{{ item.conducta.get_conducta_display }}{% else %}Sin registrar{% endif %}</p>
+        {% empty %}
+        <p style="margin: 2px 0; font-size: 9pt;">Sin registrar</p>
+        {% endfor %}
+        {% else %}
+        <p style="margin: 2px 0; font-size: 9pt;"><strong>Conducta{% if trimestre_conducta %} ({{ trimestre_conducta.nombre }}){% endif %}:</strong> {% if conducta and conducta.conducta %}{{ conducta.get_conducta_display }}{% else %}Sin registrar{% endif %}</p>
+        {% endif %}
+    </div>
 
     <!-- Firma del director -->
     <table style="width: 100%; border: none; margin-top: 20px;">

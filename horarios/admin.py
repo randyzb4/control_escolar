@@ -16,7 +16,7 @@ from .models import (
     Profesor, Aula, Materia, Grupo, GrupoMateria,
     DisponibilidadProfesor, SlotHorario, Asignacion,
     PerfilUsuario, ConfiguracionHorario,
-    Alumno, Periodo, Calificacion,
+    Alumno, Periodo, Calificacion, ConductaAlumno,
 )
 
 
@@ -441,3 +441,15 @@ class ConfiguracionInstitucionAdmin(admin.ModelAdmin):
         if ConfiguracionInstitucion.objects.exists():
             return False
         return super().has_add_permission(request)
+
+# ============================================================
+#  Conducta de alumnos (solo coordinador y auxiliar la capturan
+#  desde la boleta; en el admin también se puede revisar/editar)
+# ============================================================
+
+@admin.register(ConductaAlumno)
+class ConductaAlumnoAdmin(admin.ModelAdmin):
+    list_display = ('alumno', 'trimestre', 'conducta', 'capturada_por', 'fecha_actualizacion')
+    list_filter = ('conducta', 'trimestre')
+    search_fields = ('alumno__nombre', 'alumno__apellido_paterno', 'alumno__matricula')
+    autocomplete_fields = ('alumno',)

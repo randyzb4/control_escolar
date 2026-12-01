@@ -31,6 +31,7 @@ from .models import (
     ConfiguracionHorario, Alumno, Periodo, Calificacion, Asistencia,
     Incidencia, PerfilUsuario, EvidenciaDesempeno, CalificacionEvidencia,
     Planeacion, SesionPlaneacion, EventoCalendario, ConfiguracionInstitucion,
+    ConductaAlumno,
 )
 from .decorators import coordinador_requerido
 
@@ -84,6 +85,46 @@ def _construir_grilla(asignaciones):
         })
 
     return dias, nombres_dias, filas
+
+
+
+def _puede_capturar_conducta(user):
+    """Solo coordinador y auxiliar (o staff/superusuario) pueden poner la conducta."""
+    if not user.is_authenticated:
+        return False
+    if user.is_staff or user.is_superuser:
+        return True
+    if hasattr(user, 'perfil'):
+        return user.perfil.rol in ('coordinador', 'auxiliar')
+    return False
+
+
+def _obtener_conducta(alumno, trimestre):
+    if not alumno or not trimestre:
+        return None
+    return ConductaAlumno.objects.filter(
+        alumno=alumno, trimestre=trimestre
+    ).first()
+
+
+def _conductas_por_trimestre(alumno, trimestres):
+    """Lista de {'trimestre': t, 'conducta': obj|None} para cada trimestre."""
+    return [
+        {'trimestre': t, 'conducta': _obtener_conducta(alumno, t)}
+        for t in (trimestres or [])
+    ]
+
+
+def _trimestre_para_conducta(tipo_sel, periodo_sel, trimestre_sel, trimestres):
+    """Trimestre al que corresponde la boleta que se esta viendo."""
+    if tipo_sel == 'periodo' and periodo_sel:
+        padre = getattr(periodo_sel, 'padre', None)
+        if padre is not None and getattr(padre, 'tipo', None) == 'trimestre':
+            return padre
+    if tipo_sel == 'trimestre' and trimestre_sel:
+        return trimestre_sel
+    lista = list(trimestres or [])
+    return lista[-1] if lista else None
 
 
 # ============================================================
@@ -1049,6 +1090,10 @@ def boleta_alumno(request, alumno_id):
 
         columnas = list(trimestres)
 
+    trimestre_conducta = _trimestre_para_conducta(tipo_sel, periodo_sel, trimestre_sel, trimestres)
+    conducta = _obtener_conducta(alumno, trimestre_conducta)
+    conductas_lista = _conductas_por_trimestre(alumno, trimestres)
+    puede_editar_conducta = _puede_capturar_conducta(request.user)
     config_inst = ConfiguracionInstitucion.get_solo()
 
     return render(request, 'horarios/boleta_alumno.html', {
@@ -1067,6 +1112,10 @@ def boleta_alumno(request, alumno_id):
         'periodo_sel': periodo_sel,
         'trimestre_sel': trimestre_sel,
         'config_institucion': config_inst,
+        'conducta': conducta,
+        'trimestre_conducta': trimestre_conducta,
+        'conductas_lista': conductas_lista,
+        'puede_editar_conducta': puede_editar_conducta,
     })
 
 
@@ -1251,6 +1300,9 @@ def pdf_boleta_alumno(request, alumno_id):
 
         columnas = list(trimestres)
 
+    trimestre_conducta = _trimestre_para_conducta(tipo_sel, periodo_sel, trimestre_sel, trimestres)
+    conducta = _obtener_conducta(alumno, trimestre_conducta)
+    conductas_lista = _conductas_por_trimestre(alumno, trimestres)
     config_inst = ConfiguracionInstitucion.get_solo()
 
     html = render_to_string('horarios/pdf_boleta_alumno.html', {
@@ -1267,6 +1319,9 @@ def pdf_boleta_alumno(request, alumno_id):
         'periodo_sel': periodo_sel,
         'trimestre_sel': trimestre_sel,
         'config_institucion': config_inst,
+        'conducta': conducta,
+        'trimestre_conducta': trimestre_conducta,
+        'conductas_lista': conductas_lista,
         'logo_base64': config_inst.logo_base64(),
     })
 
@@ -1278,6 +1333,82 @@ def pdf_boleta_alumno(request, alumno_id):
     return response
 
 
+
+
+@login_required
+def capturar_conducta(request, alumno_id):
+    """Captura/edita la Conducta de un alumno para un trimestre.
+
+    Solo coordinador y auxiliar. Valores: Mala, Regular, Buena.
+    El trimestre se elige con ?trimestre=<id> (GET) o con el
+    desplegable del formulario (POST).
+    """
+    alumno = get_object_or_404(Alumno, pk=alumno_id)
+
+    if not _puede_capturar_conducta(request.user):
+        messages.error(request, 'Solo el coordinador y el auxiliar pueden capturar la conducta.')
+        return redirect('horarios:boleta_alumno', alumno_id=alumno.id)
+
+    anio_escolar = Periodo.objects.filter(tipo='anual', activo=True).order_by('-fecha_inicio').first()
+    if not anio_escolar:
+        anio_escolar = Periodo.objects.filter(tipo='anual').order_by('-fecha_inicio').first()
+    if not anio_escolar:
+        messages.warning(request, 'No hay un año escolar configurado.')
+        return redirect('horarios:dashboard')
+
+    trimestres = list(anio_escolar.hijos.filter(tipo='trimestre').order_by('fecha_inicio'))
+    if not trimestres:
+        messages.warning(request, 'No hay trimestres configurados para este ciclo escolar.')
+        return redirect('horarios:dashboard')
+
+    trimestre_id = request.POST.get('trimestre') or request.GET.get('trimestre')
+    trimestre_sel = None
+    if trimestre_id:
+        try:
+            trimestre_sel = next(t for t in trimestres if str(t.id) == str(trimestre_id))
+        except StopIteration:
+            trimestre_sel = None
+    if trimestre_sel is None:
+        trimestre_sel = trimestres[-1]
+
+    next_url = request.GET.get('next') or request.POST.get('next') or ''
+
+    if request.method == 'POST':
+        conducta_obj, _ = ConductaAlumno.objects.get_or_create(
+            alumno=alumno, trimestre=trimestre_sel,
+            defaults={'capturada_por': request.user},
+        )
+        valor = (request.POST.get('conducta') or '').strip().lower()
+        valores_validos = dict(ConductaAlumno.CONDUCTAS)
+        if valor not in valores_validos:
+            messages.error(request, 'Elige una conducta válida: Mala, Regular o Buena.')
+        else:
+            conducta_obj.conducta = valor
+            conducta_obj.capturada_por = request.user
+            conducta_obj.save()
+            messages.success(
+                request,
+                f"Conducta guardada: {conducta_obj.get_conducta_display()} para {alumno.nombre_completo()} ({trimestre_sel.nombre})."
+            )
+            if next_url:
+                return redirect(next_url)
+            return redirect('horarios:boleta_alumno', alumno_id=alumno.id)
+    else:
+        conducta_obj = ConductaAlumno.objects.filter(
+            alumno=alumno, trimestre=trimestre_sel
+        ).first()
+        if conducta_obj is None:
+            conducta_obj = ConductaAlumno(alumno=alumno, trimestre=trimestre_sel)
+
+    return render(request, 'horarios/capturar_conducta.html', {
+        'alumno': alumno,
+        'anio_escolar': anio_escolar,
+        'trimestres': trimestres,
+        'trimestre_sel': trimestre_sel,
+        'conducta_obj': conducta_obj,
+        'opciones_conducta': ConductaAlumno.CONDUCTAS,
+        'next_url': next_url,
+    })
 
 
 @login_required
@@ -4144,6 +4275,10 @@ def boleta_trimestral(request, alumno_id):
         if cuenta_final_materia > 0 else None
     )
 
+    trimestre_conducta = list(trimestres)[-1] if trimestres else None
+    conducta = _obtener_conducta(alumno, trimestre_conducta)
+    conductas_lista = _conductas_por_trimestre(alumno, trimestres)
+    puede_editar_conducta = _puede_capturar_conducta(request.user)
     config_inst = ConfiguracionInstitucion.get_solo()
 
     return render(request, 'horarios/boleta_trimestral.html', {
@@ -4154,6 +4289,10 @@ def boleta_trimestral(request, alumno_id):
         'promedios_por_trimestre': promedios_por_trimestre,
         'promedio_general_final': promedio_general_final,
         'config_institucion': config_inst,
+        'conducta': conducta,
+        'trimestre_conducta': trimestre_conducta,
+        'conductas_lista': conductas_lista,
+        'puede_editar_conducta': puede_editar_conducta,
     })
 
 @login_required
@@ -4265,6 +4404,9 @@ def pdf_boleta_trimestral(request, alumno_id):
         if cuenta_final_materia > 0 else None
     )
 
+    trimestre_conducta = list(trimestres)[-1] if trimestres else None
+    conducta = _obtener_conducta(alumno, trimestre_conducta)
+    conductas_lista = _conductas_por_trimestre(alumno, trimestres)
     config_inst = ConfiguracionInstitucion.get_solo()
 
     html = render_to_string('horarios/pdf_boleta_trimestral.html', {
@@ -4275,6 +4417,9 @@ def pdf_boleta_trimestral(request, alumno_id):
         'promedios_por_trimestre': promedios_por_trimestre,
         'promedio_general_final': promedio_general_final,
         'config_institucion': config_inst,
+        'conducta': conducta,
+        'trimestre_conducta': trimestre_conducta,
+        'conductas_lista': conductas_lista,
         'logo_base64': config_inst.logo_base64(),
     })
 

@@ -9,7 +9,7 @@
         <p class="text-muted mb-1">
             {{ alumno.apellido_paterno }} {{ alumno.apellido_materno|default:'' }} {{ alumno.nombre }} | Matrícula: {{ alumno.matricula }} | Grupo: {{ alumno.grupo.nombre }}
         </p>
-        <p class="text-muted mb-0">Año escolar: {{ anio_escolar.nombre }}</p>
+        <p class="text-muted mb-0">Ciclo Escolar: {{ anio_escolar.nombre }}</p>
     </div>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-secondary" href="javascript:history.back()">Volver</a>
@@ -242,6 +242,39 @@
     <div class="alert alert-info">
         <i class="bi bi-info-circle"></i> Selecciona un tipo de boleta y presiona "Generar boleta".
     </div>
+{% endif %}
+{% if columnas %}
+<div class="card mt-4">
+    <div class="card-body d-flex justify-content-between align-items-center">
+        <div>
+            {% if tipo_sel == 'final' %}
+                <strong>Conducta por trimestre:</strong>
+                <ul class="mb-0">
+                    {% for item in conductas_lista %}
+                        <li>{{ item.trimestre.nombre }}: {% if item.conducta and item.conducta.conducta %}{{ item.conducta.get_conducta_display }}{% else %}<span class="text-muted">Sin registrar</span>{% endif %}</li>
+                    {% empty %}
+                        <li><span class="text-muted">Sin registrar</span></li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <strong>Conducta{% if trimestre_conducta %} ({{ trimestre_conducta.nombre }}){% endif %}:</strong>
+                {% if conducta and conducta.conducta %}{{ conducta.get_conducta_display }}{% else %}<span class="text-muted">Sin registrar</span>{% endif %}
+            {% endif %}
+        </div>
+        {% if puede_editar_conducta %}
+            <a class="btn btn-outline-primary btn-sm" href="{% url 'horarios:capturar_conducta' alumno.id %}{% if trimestre_conducta %}?trimestre={{ trimestre_conducta.id }}{% endif %}">
+                {% if conducta and conducta.conducta %}Editar conducta{% else %}Capturar conducta{% endif %}
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="text-center mt-5 mb-3">
+    <div style="border-top: 1px solid #000; width: 280px; margin: 0 auto; padding-top: 5px;">
+        <strong>{{ config_institucion.director|default:"" }}</strong><br>
+        <span class="text-muted">Director(a)</span>
+    </div>
+</div>
 {% endif %}
 {% endblock %}
 
