@@ -306,7 +306,7 @@ class ConfiguracionHorarioAdmin(admin.ModelAdmin):
 
 @admin.register(Alumno)
 class AlumnoAdmin(admin.ModelAdmin):
-    list_display = ('matricula', 'nombre_completo', 'grupo', 'subgrupo', 'telefono_responsable', 'activo')
+    list_display = ('matricula', 'nombre_completo', 'grupo', 'subgrupo', 'telefono_responsable', 'foto', 'activo')
     list_filter = ('activo', 'grupo', 'subgrupo')
     search_fields = ('matricula', 'nombre', 'apellido_paterno', 'apellido_materno', 'telefono_responsable')
     list_editable = ('subgrupo', 'telefono_responsable', 'activo')

@@ -14,7 +14,7 @@
     </a>
 </div>
 
-<form method="post">
+<form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     <div class="row">
         <div class="col-md-6">
@@ -43,6 +43,19 @@
             <div class="mb-3">
                 <label class="form-label">Fecha de nacimiento</label>
                 <input class="form-control" type="date" name="fecha_nacimiento" value="{% if alumno.fecha_nacimiento %}{{ alumno.fecha_nacimiento|date:'Y-m-d' }}{% endif %}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Foto (opcional)</label>
+                {% if alumno.foto %}
+                    <div class="mb-2">
+                        <img src="{{ alumno.foto.url }}" alt="Foto actual" style="max-width:120px;max-height:120px;object-fit:cover;" class="rounded">
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="quitar_foto" id="quitar_foto">
+                        <label class="form-check-label" for="quitar_foto">Quitar la foto actual</label>
+                    </div>
+                {% endif %}
+                <input class="form-control" type="file" name="foto" accept="image/*">
             </div>
         </div>
     </div>

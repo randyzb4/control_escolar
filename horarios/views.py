@@ -128,6 +128,156 @@ def _trimestre_para_conducta(tipo_sel, periodo_sel, trimestre_sel, trimestres):
 
 
 # ============================================================
+#  Cuadro de Honor
+# ============================================================
+# NOTA: la primera versión hacía una consulta a la base por cada
+# alumno x materia x trimestre (miles de consultas a Neon) y el
+# dashboard no terminaba de cargar. Esta versión trae TODO en
+# pocas consultas al inicio y calcula en memoria.
+
+def _cuadro_de_honor(anio_escolar):
+    """Cuadro de Honor del ciclo escolar: por grupo, por trimestre,
+    solo alumnos activos con promedio trimestral 10 en un trimestre
+    concluido (sus 3 periodos con calificación).
+
+    El promedio se calcula igual que en boleta_alumno tipo 'trimestre':
+    cada calificación de periodo se redondea con _redondear_calificacion,
+    el promedio por materia es el redondeo del promedio de sus 3
+    periodos, y el promedio general es el redondeo del promedio de
+    los promedios por materia. Honor solo si es exactamente 10.
+
+    Devuelve [{'grupo': Grupo, 'trimestres': [{'trimestre': Periodo,
+    'alumnos': [{'alumno': Alumno, 'promedio': 10}]}]}].
+    """
+    if not anio_escolar:
+        return []
+
+    trimestres = list(
+        anio_escolar.hijos.filter(tipo='trimestre').order_by('fecha_inicio')
+    )
+    if not trimestres:
+        return []
+
+    # Periodos de cada trimestre (una sola consulta por trimestre).
+    periodos_por_trimestre = {}
+    todos_periodo_ids = []
+    for t in trimestres:
+        ps = list(t.hijos.filter(tipo='periodo').order_by('fecha_inicio'))
+        periodos_por_trimestre[t.id] = ps
+        todos_periodo_ids.extend(p.id for p in ps)
+    if not todos_periodo_ids:
+        return []
+
+    # Todas las GrupoMateria de una vez, agrupadas por grupo.
+    gms_por_grupo = {}
+    for gm in GrupoMateria.objects.select_related('materia').all():
+        gms_por_grupo.setdefault(gm.grupo_id, []).append(gm)
+
+    # Excepciones de subgrupo por materia, de una vez.
+    # (alumno_id, materia_id) -> subgrupo
+    excepciones = {}
+    for exc in AlumnoSubgrupoMateria.objects.all():
+        excepciones[(exc.alumno_id, exc.materia_id)] = exc.subgrupo
+
+    # Todas las calificaciones del ciclo, de una vez.
+    # (alumno_id, grupo_materia_id, periodo_id) -> calificacion
+    califs = {}
+    for alumno_id, gm_id, periodo_id, calif in Calificacion.objects.filter(
+        periodo_id__in=todos_periodo_ids, calificacion__isnull=False
+    ).values_list('alumno_id', 'grupo_materia_id', 'periodo_id', 'calificacion'):
+        califs[(alumno_id, gm_id, periodo_id)] = calif
+
+    # Alumnos activos, de una vez, agrupados por grupo.
+    alumnos_por_grupo = {}
+    for a in Alumno.objects.filter(activo=True):
+        if a.grupo_id:
+            alumnos_por_grupo.setdefault(a.grupo_id, []).append(a)
+
+    cuadro = []
+    for grupo in Grupo.objects.all().order_by('nombre'):
+        gms_grupo = gms_por_grupo.get(grupo.id, [])
+        if not gms_grupo:
+            continue
+        alumnos = alumnos_por_grupo.get(grupo.id, [])
+        if not alumnos:
+            continue
+
+        # Materias únicas del grupo, agrupadas por nombre_boleta
+        # (fusiona paralelas, igual que en boleta_alumno).
+        por_nombre = {}
+        for gm in gms_grupo:
+            nombre = gm.materia.nombre_boleta()
+            por_nombre.setdefault(nombre, []).append(gm)
+        materias_unicas = [
+            {'nombre': nombre, 'gms': sorted(gms, key=lambda g: g.id)}
+            for nombre, gms in sorted(por_nombre.items())
+        ]
+
+        trimestres_con_honor = []
+        for trimestre in trimestres:
+            periodos = periodos_por_trimestre[trimestre.id]
+            if len(periodos) != 3:
+                continue
+            periodo_ids = [p.id for p in periodos]
+            alumnos_honor = []
+            for alumno in alumnos:
+                promedios_materia = []
+                completo = True
+                for mat in materias_unicas:
+                    # GrupoMaterias que aplican a este alumno.
+                    gm_aplicables = []
+                    for gm in mat['gms']:
+                        if not gm.subgrupo:
+                            gm_aplicables.append(gm)
+                        else:
+                            sub_efectivo = excepciones.get(
+                                (alumno.id, gm.materia_id),
+                                alumno.subgrupo or '',
+                            )
+                            if gm.subgrupo == sub_efectivo:
+                                gm_aplicables.append(gm)
+                    if not gm_aplicables:
+                        continue
+                    valores_periodo = []
+                    for pid in periodo_ids:
+                        valor = None
+                        for gm in gm_aplicables:
+                            calif = califs.get((alumno.id, gm.id, pid))
+                            if calif is not None:
+                                valor = _redondear_calificacion(calif)
+                                break
+                        if valor is None:
+                            completo = False
+                            break
+                        valores_periodo.append(valor)
+                    if not completo:
+                        break
+                    promedios_materia.append(
+                        _redondear_calificacion(
+                            sum(valores_periodo) / len(valores_periodo)
+                        )
+                    )
+                if not completo or not promedios_materia:
+                    continue
+                promedio = _redondear_calificacion(
+                    sum(promedios_materia) / len(promedios_materia)
+                )
+                if promedio == 10:
+                    alumnos_honor.append(
+                        {'alumno': alumno, 'promedio': promedio}
+                    )
+            if alumnos_honor:
+                trimestres_con_honor.append({
+                    'trimestre': trimestre,
+                    'alumnos': alumnos_honor,
+                })
+        if trimestres_con_honor:
+            cuadro.append({'grupo': grupo, 'trimestres': trimestres_con_honor})
+
+    return cuadro
+
+
+# ============================================================
 #  Autenticación
 # ============================================================
 
@@ -180,6 +330,11 @@ def dashboard(request):
         and request.user.perfil.rol == 'coordinador'
     )
 
+    anio_escolar = Periodo.objects.filter(tipo='anual', activo=True).order_by('-fecha_inicio').first()
+    if not anio_escolar:
+        anio_escolar = Periodo.objects.filter(tipo='anual').order_by('-fecha_inicio').first()
+    cuadro_honor = _cuadro_de_honor(anio_escolar)
+
     return render(request, 'horarios/dashboard.html', {
         'total_asignaciones': total_asignaciones,
         'total_profesores': total_profesores,
@@ -190,6 +345,7 @@ def dashboard(request):
         'materias_con_horas': materias_con_horas,
         'grupos_con_horas': grupos_con_horas,
         'es_es_coordinador': es_es_coordinador,
+        'cuadro_honor': cuadro_honor,
     })
 
 
@@ -4026,6 +4182,7 @@ def alumno_crear(request, grupo_id):
                         grupo=grupo,
                         activo=True,
                         fecha_nacimiento=fecha_nacimiento,
+                        foto=request.FILES.get('foto'),
                     )
                     messages.success(request, f'Alumno {nombre} {apellido_paterno} agregado al grupo {grupo.nombre}.')
                     return redirect('horarios:lista_alumnos_grupo', grupo_id=grupo.id)
@@ -4080,6 +4237,14 @@ def alumno_editar(request, alumno_id):
                         alumno.fecha_nacimiento = datetime.strptime(fecha_nacimiento_str, '%Y-%m-%d').date()
                     else:
                         alumno.fecha_nacimiento = None
+                    if request.POST.get('quitar_foto') == 'on':
+                        if alumno.foto:
+                            alumno.foto.delete(save=False)
+                        alumno.foto = None
+                    elif request.FILES.get('foto'):
+                        if alumno.foto:
+                            alumno.foto.delete(save=False)
+                        alumno.foto = request.FILES['foto']
                     alumno.save()
                     messages.success(request, 'Alumno actualizado.')
                     if alumno.grupo:

@@ -41,6 +41,40 @@
     </div>
 </div>
 
+<!-- Cuadro de Honor -->
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-award"></i> Cuadro de Honor
+    </div>
+    <div class="card-body">
+        {% if cuadro_honor %}
+            {% for entrada in cuadro_honor %}
+                <h5 class="mt-2">{{ entrada.grupo.nombre }}</h5>
+                {% for bloque in entrada.trimestres %}
+                    <p class="mb-1 text-muted">{{ bloque.trimestre.nombre }}</p>
+                    <div class="row g-3 mb-3">
+                        {% for item in bloque.alumnos %}
+                            <div class="col-md-4">
+                                <div class="d-flex align-items-center gap-3 border rounded p-2">
+                                    {% if item.alumno.foto %}
+                                        <img src="{{ item.alumno.foto.url }}" alt="Foto de {{ item.alumno.nombre_completo }}" class="rounded-circle" style="width:64px;height:64px;object-fit:cover;">
+                                    {% endif %}
+                                    <div>
+                                        <div class="fw-bold">{{ item.alumno.nombre_completo }}</div>
+                                        <div class="text-muted">Promedio {{ item.promedio }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            {% endfor %}
+        {% else %}
+            <p class="text-muted mb-0">Aún no hay alumnos con promedio de 10 en un trimestre concluido.</p>
+        {% endif %}
+    </div>
+</div>
+
 <!-- Acciones de Coordinador -->
 {% if user.is_authenticated and user.is_staff %}
 <div class="card mb-4">

@@ -463,6 +463,12 @@ class Alumno(models.Model):
         null=True,
         help_text='Teléfono del responsable (formato México con código de país, ej: +521234567890)'
     )
+    foto = models.ImageField(
+        upload_to='alumnos/',
+        blank=True,
+        null=True,
+        help_text='Foto del alumno (opcional). Se muestra en el Cuadro de Honor.'
+    )
 
     class Meta:
         ordering = ['apellido_paterno', 'apellido_materno', 'nombre']
