@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <title>Calificaciones {{ grupo.nombre }}</title>
     <style>
-        @page { size: A4 landscape; margin: 1cm; }
-        body { font-family: Arial, sans-serif; font-size: 9pt; color: #333; }
+        @page { size: A4 landscape; margin: 0.7cm; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #333; }
 
         .header-institucion {
             text-align: center;
@@ -32,9 +32,9 @@
         h1 { text-align: center; font-size: 14pt; color: #2c3e50; margin-bottom: 5px; }
         .subtitulo { text-align: center; color: #7f8c8d; font-size: 9pt; margin-bottom: 15px; }
         table { width: 100%; border-collapse: collapse; }
-        th { background-color: #2c3e50; color: white; border: 1px solid #333; padding: 5px; font-size: 8pt; }
-        td { border: 1px solid #333; padding: 4px; text-align: center; font-size: 8pt; }
-        td.alumno { text-align: left; }
+        th { background-color: #2c3e50; color: white; border: 1px solid #333; padding: 3px 2px; font-size: 7pt; }
+        td { border: 1px solid #333; padding: 3px 2px; text-align: center; font-size: 8pt; white-space: nowrap; }
+        td.alumno { text-align: left; white-space: normal; }
         .aprobado { color: #27ae60; font-weight: bold; }
         .reprobado { color: #c0392b; font-weight: bold; }
         tfoot { background-color: #ecf0f1; font-weight: bold; }
@@ -60,11 +60,11 @@
     <table>
         <thead>
             <tr>
-                <th>Alumno</th>
+                <th style="width: 22%;">Alumno</th>
                 {% for mat in materias %}
-    <th class="text-center">{{ mat.nombre }}</th>
+    <th class="text-center">{{ mat.nombre|truncatechars:10 }}</th>
 {% endfor %}
-                <th class="text-center">Promedio</th>
+                <th class="text-center" style="width: 7%;">Promedio</th>
             </tr>
         </thead>
         <tbody>
@@ -72,7 +72,7 @@
                 <tr>
                     <td class="alumno">{{ fila.alumno.apellido_paterno }} {{ fila.alumno.apellido_materno|default:'' }} {{ fila.alumno.nombre }}</td>
                     {% for calif in fila.calificaciones %}
-                        <td>{{ calif|default:"—" }}</td>
+                        <td class="calif">{% if calif %}{% if calif >= 6 %}<span class="aprobado">{{ calif }}</span>{% else %}<span class="reprobado">{{ calif }}</span>{% endif %}{% else %}—{% endif %}</td>
                     {% endfor %}
                     <td>{{ fila.promedio|default:"—" }}</td>
                 </tr>

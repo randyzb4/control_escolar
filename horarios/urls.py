@@ -48,6 +48,7 @@ urlpatterns = [
     path('api/materias-por-grupo/', views.materias_por_grupo, name='materias_por_grupo'),
     path('grupos/<int:grupo_id>/calificaciones/', views.calificaciones_grupo, name='calificaciones_grupo'),
     path('grupos/<int:grupo_id>/calificaciones/pdf/', views.pdf_calificaciones_grupo, name='pdf_calificaciones_grupo'),
+    path('grupos/<int:grupo_id>/calificaciones/excel/', views.excel_calificaciones_grupo, name='excel_calificaciones_grupo'),
     path('grupos/<int:grupo_id>/asistencias/', views.asistencias_grupo, name='asistencias_grupo'),
     path('grupos/<int:grupo_id>/asistencias/pdf/', views.pdf_asistencias_grupo, name='pdf_asistencias_grupo'),
     path('bitacoras/incidencias/', views.incidencias_lista, name='incidencias_lista'),

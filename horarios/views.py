@@ -10,6 +10,7 @@ from django.urls import reverse
 from datetime import datetime, date, time as dt_time
 from decimal import Decimal, InvalidOperation
 import math
+import unicodedata
 from datetime import timedelta
 from .permisos import requiere_permiso, tiene_permiso
 from .decorators import coordinador_requerido
@@ -24,6 +25,8 @@ from .utils import alumnos_para_grupo_materia, calcular_fecha_limite
 
 from xhtml2pdf import pisa
 from openpyxl import load_workbook, Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
 
 from .services.scheduler import generar_horario
 from .models import (
@@ -56,6 +59,54 @@ def _redondear_calificacion(valor):
         return min(entero + 1, 10)
     return entero
 
+# Orden de las materias por grado (pedido por Randy 2026-12-03).
+# Las materias que no estan en la lista del grado van al final, en alfabetico.
+ORDEN_MATERIAS_POR_GRADO = {
+    1: ['espanol', 'ingles', 'musica', 'matematicas', 'biologia',
+        'geografia', 'historia', 'foce', 'tecnologia', 'educacion fisica'],
+    2: ['espanol', 'ingles', 'musica', 'matematicas', 'fisica',
+        'historia', 'foce', 'tecnologia', 'educacion fisica'],
+    3: ['espanol', 'ingles', 'musica', 'matematicas', 'fisica',
+        'historia', 'foce', 'tecnologia', 'educacion fisica'],
+}
+
+_ALIAS_MATERIAS = {
+    'formacion civica y etica': 'foce',
+    'formacion civica': 'foce',
+}
+
+
+def _grado_grupo(grupo):
+    """Grado del grupo segun su nombre (ej. '1º A' -> 1)."""
+    nombre = (grupo.nombre or '').strip()
+    if nombre and nombre[0].isdigit():
+        return int(nombre[0])
+    return 1
+
+
+def _normalizar_nombre_materia(nombre):
+    """Minusculas sin acentos, para comparar nombres de materias."""
+    n = unicodedata.normalize('NFD', (nombre or '').lower())
+    n = ''.join(c for c in n if unicodedata.category(c) != 'Mn')
+    return ' '.join(n.split())
+
+
+def _ordenar_materias(materias, grupo):
+    """Ordena la lista de dicts {'nombre': ...} segun el grado del grupo.
+    Las materias que no estan en la lista del grado van al final, en alfabetico."""
+    orden = ORDEN_MATERIAS_POR_GRADO.get(_grado_grupo(grupo), ORDEN_MATERIAS_POR_GRADO[1])
+
+    def clave(mat):
+        nombre = _normalizar_nombre_materia(mat['nombre'])
+        nombre = _ALIAS_MATERIAS.get(nombre, nombre)
+        if nombre in orden:
+            return (orden.index(nombre), '')
+        for i, o in enumerate(orden):
+            if nombre.startswith(o):
+                return (i, '')
+        return (len(orden), nombre)
+
+    return sorted(materias, key=clave)
 
 def _construir_grilla(asignaciones):
     dias = [1, 2, 3, 4, 5]
@@ -1149,6 +1200,8 @@ def boleta_alumno(request, alumno_id):
             'materia_ids': [m.id for m in grupo_materias],
         })
 
+    materias_unicas = _ordenar_materias(materias_unicas, alumno.grupo)
+
     tipo_sel = request.GET.get('tipo', '')
     id_sel = request.GET.get('id', '')
 
@@ -1369,6 +1422,8 @@ def pdf_boleta_alumno(request, alumno_id):
             'nombre': nombre_boleta,
             'materia_ids': [m.id for m in grupo_materias],
         })
+
+    materias_unicas = _ordenar_materias(materias_unicas, alumno.grupo)
 
     tipo_sel = request.GET.get('tipo', '')
     id_sel = request.GET.get('id', '')
@@ -1696,6 +1751,8 @@ def calificaciones_grupo(request, grupo_id):
             'materia_ids': [m.id for m in grupo_materias],
         })
 
+    materias = _ordenar_materias(materias, grupo)
+
     # Alumnos del grupo
     alumnos = Alumno.objects.filter(
         grupo=grupo, activo=True
@@ -1795,7 +1852,11 @@ def calificaciones_grupo(request, grupo_id):
 
 
 @login_required
-def pdf_calificaciones_grupo(request, grupo_id):
+def _datos_calificaciones_grupo(request, grupo_id):
+    """Datos compartidos por el PDF y el Excel de calificaciones del grupo.
+    Devuelve (datos, None) o (None, respuesta) si no tiene permiso.
+    Las calificaciones ya vienen enteras con la regla de la boleta y
+    las materias en el orden por grado."""
     grupo = get_object_or_404(Grupo, pk=grupo_id)
 
     es_coordinador = (
@@ -1861,6 +1922,8 @@ def pdf_calificaciones_grupo(request, grupo_id):
             'materia_ids': [m.id for m in grupo_materias],
         })
 
+    materias = _ordenar_materias(materias, grupo)
+
     alumnos = Alumno.objects.filter(
         grupo=grupo, activo=True
     ).order_by('apellido_paterno', 'apellido_materno', 'nombre')
@@ -1883,14 +1946,14 @@ def pdf_calificaciones_grupo(request, grupo_id):
                     califs_por_clave[key].append(float(c.calificacion))
 
                 for key, valores in califs_por_clave.items():
-                    calificaciones[key] = sum(valores) / len(valores)
+                    calificaciones[key] = _redondear_calificacion(sum(valores) / len(valores))
         else:
             for c in Calificacion.objects.filter(
                 alumno__grupo=grupo,
                 periodo=periodo_sel,
                 calificacion__isnull=False,
             ).select_related('grupo_materia__materia'):
-                calificaciones[(c.alumno_id, c.grupo_materia.materia_id)] = c.calificacion
+                calificaciones[(c.alumno_id, c.grupo_materia.materia_id)] = _redondear_calificacion(c.calificacion)
 
     filas = []
     promedios_materia = {}
@@ -1943,7 +2006,7 @@ def pdf_calificaciones_grupo(request, grupo_id):
 
     config_inst = ConfiguracionInstitucion.get_solo()
 
-    html = render_to_string('horarios/pdf_calificaciones_grupo.html', {
+    return {
         'grupo': grupo,
         'periodo_sel': periodo_sel,
         'tipo_sel': tipo_sel,
@@ -1951,9 +2014,22 @@ def pdf_calificaciones_grupo(request, grupo_id):
         'filas': filas,
         'promedios_materia': promedios_mat,
         'promedio_general': promedio_general,
+        'es_coordinador': es_coordinador,
+        'es_profesor_del_grupo': es_profesor_del_grupo,
         'config_institucion': config_inst,
         'logo_base64': config_inst.logo_base64(),
-    })
+    }, None
+
+
+def pdf_calificaciones_grupo(request, grupo_id):
+    datos, respuesta = _datos_calificaciones_grupo(request, grupo_id)
+    if respuesta is not None:
+        return respuesta
+
+    grupo = datos['grupo']
+    periodo_sel = datos['periodo_sel']
+
+    html = render_to_string('horarios/pdf_calificaciones_grupo.html', datos)
 
     periodo_nombre = periodo_sel.nombre.replace(' ', '_') if periodo_sel else 'sin_periodo'
     response = HttpResponse(content_type='application/pdf')
@@ -1962,6 +2038,99 @@ def pdf_calificaciones_grupo(request, grupo_id):
     if pisa_status.err:
         return HttpResponse('Error al generar PDF', status=500)
     return response
+
+
+@login_required
+def excel_calificaciones_grupo(request, grupo_id):
+    """Genera Excel de calificaciones del grupo (las mismas que el PDF)."""
+    datos, respuesta = _datos_calificaciones_grupo(request, grupo_id)
+    if respuesta is not None:
+        return respuesta
+
+    grupo = datos['grupo']
+    periodo_sel = datos['periodo_sel']
+    tipo_sel = datos['tipo_sel']
+    materias = datos['materias']
+    filas = datos['filas']
+    config_inst = datos['config_institucion']
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f"Calificaciones {grupo.nombre}"[:31]
+
+    tipo_nombre = 'Trimestre' if tipo_sel == 'trimestre' else 'Periodo'
+    periodo_nombre = periodo_sel.nombre if periodo_sel else 'Sin seleccionar'
+
+    ws['A1'] = config_inst.nombre_institucion or 'Institución'
+    ws['A1'].font = Font(size=14, bold=True, color='2C3E50')
+    ws['A2'] = f"Calificaciones del Grupo: {grupo.nombre} — {tipo_nombre}: {periodo_nombre}"
+    ws['A2'].font = Font(size=12, bold=True, color='2C3E50')
+    ws['A3'] = f"Generado el {datetime.now().strftime('%d/%m/%Y %H:%M')}"
+    ws['A3'].font = Font(size=9, color='7F8C8D')
+
+    encabezados = ['Alumno'] + [m['nombre'] for m in materias] + ['Promedio']
+    ws.append(encabezados)
+
+    relleno_enc = PatternFill('solid', fgColor='2C3E50')
+    borde = Border(
+        left=Side(style='thin', color='999999'),
+        right=Side(style='thin', color='999999'),
+        top=Side(style='thin', color='999999'),
+        bottom=Side(style='thin', color='999999'),
+    )
+    for col in range(1, len(encabezados) + 1):
+        celda = ws.cell(row=4, column=col)
+        celda.fill = relleno_enc
+        celda.font = Font(bold=True, color='FFFFFF', size=10)
+        celda.alignment = Alignment(horizontal='center', vertical='center')
+        celda.border = borde
+    ws.cell(row=4, column=1).alignment = Alignment(horizontal='left', vertical='center')
+
+    for fila in filas:
+        a = fila['alumno']
+        nombre = f"{a.apellido_paterno} {a.apellido_materno or ''} {a.nombre}".strip()
+        ws.append(
+            [nombre]
+            + [c if c is not None else '' for c in fila['calificaciones']]
+            + [fila['promedio'] if fila['promedio'] is not None else '']
+        )
+
+    ws.append(
+        ['Promedio del grupo']
+        + [p if p is not None else '' for p in datos['promedios_materia']]
+        + [datos['promedio_general'] if datos['promedio_general'] is not None else '']
+    )
+    fila_prom = ws.max_row
+    for col in range(1, len(encabezados) + 1):
+        celda = ws.cell(row=fila_prom, column=col)
+        celda.fill = PatternFill('solid', fgColor='ECECF0')
+        celda.font = Font(bold=True)
+        celda.border = borde
+        celda.alignment = Alignment(horizontal='center', vertical='center')
+    ws.cell(row=fila_prom, column=1).alignment = Alignment(horizontal='left', vertical='center')
+
+    for r in range(5, fila_prom):
+        for col in range(1, len(encabezados) + 1):
+            celda = ws.cell(row=r, column=col)
+            celda.border = borde
+            celda.alignment = Alignment(
+                horizontal='left' if col == 1 else 'center', vertical='center'
+            )
+
+    ws.column_dimensions['A'].width = 42
+    for col in range(2, len(encabezados) + 1):
+        ws.column_dimensions[get_column_letter(col)].width = 13
+    ws.freeze_panes = 'A5'
+    ws.auto_filter.ref = f"A4:{get_column_letter(len(encabezados))}{fila_prom}"
+
+    periodo_archivo = periodo_nombre.replace(' ', '_')
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = f'attachment; filename="calificaciones_{grupo.nombre}_{periodo_archivo}.xlsx"'
+    wb.save(response)
+    return response
+
 
 @login_required
 @requiere_permiso('asistencias_grupo', 'ver')
@@ -4399,6 +4568,8 @@ def boleta_trimestral(request, alumno_id):
             'materia_ids': [m.id for m in grupo_materias],
         })
 
+    materias_unicas = _ordenar_materias(materias_unicas, alumno.grupo)
+
     filas = []
     suma_final_materia = 0
     cuenta_final_materia = 0
@@ -4527,6 +4698,8 @@ def pdf_boleta_trimestral(request, alumno_id):
             'nombre': nombre_boleta,
             'materia_ids': [m.id for m in grupo_materias],
         })
+
+    materias_unicas = _ordenar_materias(materias_unicas, alumno.grupo)
 
     filas = []
     suma_final_materia = 0

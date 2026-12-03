@@ -14,6 +14,7 @@
     <div class="d-flex gap-2">
         <a href="{% url 'horarios:lista_alumnos_grupo' grupo.id %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver</a>
         <a href="{% url 'horarios:pdf_calificaciones_grupo' grupo.id %}{% if periodo_sel %}?periodo={{ periodo_sel.id }}&tipo={{ tipo_sel }}{% endif %}" class="btn btn-danger"><i class="bi bi-file-pdf"></i> PDF</a>
+        <a href="{% url 'horarios:excel_calificaciones_grupo' grupo.id %}{% if periodo_sel %}?periodo={{ periodo_sel.id }}&tipo={{ tipo_sel }}{% endif %}" class="btn btn-success"><i class="bi bi-file-excel"></i> Excel</a>
         <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
     </div>
 </div>
