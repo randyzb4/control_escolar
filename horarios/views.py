@@ -401,7 +401,12 @@ def pdf_horario_grupo(request, grupo_id):
         or (hasattr(request.user, 'perfil') and request.user.perfil.rol == 'coordinador')
     )
 
-    
+    asignaciones = Asignacion.objects.filter(
+        grupo_materia__grupo=grupo
+    ).select_related('grupo_materia__materia', 'profesor', 'aula', 'slot')
+
+    dias, nombres_dias, filas = _construir_grilla(asignaciones)
+
     config_inst = ConfiguracionInstitucion.get_solo()
 
     html = render_to_string('horarios/pdf_horario_grupo.html', {
@@ -410,6 +415,9 @@ def pdf_horario_grupo(request, grupo_id):
         'es_coordinador': es_coordinador,
         'config_institucion': config_inst,
         'logo_base64': config_inst.logo_base64(),
+        'dias': dias,
+        'nombres_dias': nombres_dias,
+        'filas': filas,
     })
 
     response = HttpResponse(content_type='application/pdf')
@@ -458,7 +466,11 @@ def pdf_horario_profesor(request, profesor_id):
         or (hasattr(request.user, 'perfil') and request.user.perfil.rol == 'coordinador')
     )
 
-    
+    asignaciones = Asignacion.objects.filter(
+        profesor=profesor
+    ).select_related('grupo_materia__materia', 'grupo_materia__grupo', 'aula', 'slot')
+
+    dias, nombres_dias, filas = _construir_grilla(asignaciones)
 
     config_inst = ConfiguracionInstitucion.get_solo()
 
@@ -467,6 +479,9 @@ def pdf_horario_profesor(request, profesor_id):
         'es_coordinador': es_coordinador,
         'config_institucion': config_inst,
         'logo_base64': config_inst.logo_base64(),
+        'dias': dias,
+        'nombres_dias': nombres_dias,
+        'filas': filas,
     })
 
     response = HttpResponse(content_type='application/pdf')

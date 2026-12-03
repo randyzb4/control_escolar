@@ -4,16 +4,17 @@
     <meta charset="UTF-8">
     <title>Horario {{ profesor.nombre }}</title>
     <style>
-        @page { size: A4 landscape; margin: 1cm; }
-        body { font-family: Arial; font-size: 10pt; }
-        h1 { text-align: center; color: #2c3e50; }
-        p.subtitulo { text-align: center; color: #7f8c8d; font-size: 9pt; margin-bottom: 20px; }
-        table { width: 100%; border-collapse: collapse; }
-        th { background-color: #2c3e50; color: white; padding: 6px; border: 1px solid #333; }
-        td { padding: 6px; border: 1px solid #333; text-align: center; vertical-align: top; }
-        td.hora { background-color: #ecf0f1; font-weight: bold; width: 100px; }
-        .materia { font-weight: bold; }
-        .profesor { color: #555; font-style: italic; font-size: 8pt; }
+        @page { size: A4 landscape; margin: 0.7cm; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #222222; margin: 0; }
+        h1 { text-align: center; color: #1f3864; font-size: 15pt; margin: 0 0 2px 0; }
+        p.subtitulo { text-align: center; color: #7f8c8d; font-size: 8pt; margin: 0 0 8px 0; }
+        table { width: 100%; border-collapse: collapse; font-size: 8pt; }
+        tr { page-break-inside: avoid; }
+        th { background-color: #1f3864; color: white; padding: 4px 3px; border: 0.5pt solid #1f3864; font-size: 8pt; }
+        td { padding: 3px; border: 0.5pt solid #999999; text-align: center; vertical-align: middle; line-height: 1.2; }
+        td.hora { background-color: #d9e2f3; font-weight: bold; width: 80px; font-size: 8pt; }
+        .materia { font-weight: bold; font-size: 8.5pt; }
+        .profesor { color: #555555; font-size: 7pt; }
     </style>
 </head>
 <body>
@@ -36,8 +37,10 @@
                     {% for celda in fila.celdas %}
                         {% if celda %}
                             <td>
-                                <div class="materia">{{ celda.grupo_materia.materia.nombre }}</div>
-                                <div class="profesor">{{ celda.grupo_materia.grupo.nombre }}</div>
+                                {% for asig in celda %}
+                                    <div class="materia">{{ asig.grupo_materia.materia.nombre }}{% if asig.grupo_materia.subgrupo %} (Sub {{ asig.grupo_materia.subgrupo }}){% endif %}</div>
+                                    <div class="profesor">{{ asig.grupo_materia.grupo.nombre }}</div>
+                                {% endfor %}
                             </td>
                         {% else %}
                             <td>—</td>
